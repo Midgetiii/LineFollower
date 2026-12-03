@@ -2,6 +2,7 @@
 #include <initializer_list>
 #include "config.h"
 #include "MotorDriver.h"
+#include "Settings.h"
 
 void MotorDriver::begin(){
     pinMode(Config::SLEEP,OUTPUT); digitalWrite(Config::SLEEP,LOW);
@@ -28,7 +29,7 @@ void MotorDriver::setMotor(int a,int b,int speed,bool invert){
         else {analogWrite(a,0);analogWrite(b,0);}                         // vrijloop
         return;
     }
-    int duty=map(abs(speed),1,255,Config::MIN_PWM,255);   // dode zone van de motor overslaan
+    int duty=map(abs(speed),1,255,(int)settings.minPwm,255);   // dode zone van de motor overslaan
     int fwd=speed>0?a:b, rev=speed>0?b:a;
     if(Config::SLOW_DECAY){analogWrite(fwd,255);analogWrite(rev,255-duty);}
     else {analogWrite(rev,0);analogWrite(fwd,duty);}

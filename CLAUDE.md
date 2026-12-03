@@ -17,10 +17,11 @@ Hardware:
 
 - `Code/LineFollowerCode/` — firmware, a **PlatformIO** project (Arduino framework, `espressif32` platform). Run all PlatformIO commands from this folder.
 - `Technische tekeningen/LineFollower Elektrisch.pdf` — electrical schematic (the KiCad sources were removed from the repo). Use it to check wiring, but pin numbers in the code live in `include/config.h`.
-- `Technische tekeningen/LineFollower Mechanisch.EASM` — mechanical assembly (eDrawings/SolidWorks, binary).
+- `Technische tekeningen/Mechanisch/` — mechanical assembly `LineFollower Mechanisch.EASM` (eDrawings/SolidWorks, binary) and the 3D-print parts as STL: BaseFrame, HatFrame, MotorHolder, Glider, BatteryHolder.
 - `Datasheets/` — datasheets for the ESP32-S3, DRV8833, QTR-8x, MP1584EN and N20 motor. **Consult these when answering questions about configuration settings or giving pinout suggestions**: read the relevant PDF rather than relying on memory, and cite it. Things to check there: which ESP32-S3 pins are ADC1 (ADC2 cannot be used while Wi-Fi is active), strapping pins and pins reserved for flash/PSRAM, DRV8833 PWM input modes and nFAULT/nSLEEP behaviour, and the MP1584EN output-voltage setting.
 - `Bill of materials/` — BOM table in Markdown.
-- `Instructable/` and `Parcours/` — currently empty placeholders (build write-up and test track).
+- `Instructable/Readme.md` (build guide) and `Gebruiksaanwijzing/Readme.md` (user manual) — Dutch docs that describe the wiring, `config.h` settings and robot behaviour. Update them when pins, settings or behaviour change.
+- `Parcours/` — empty placeholder for the test track.
 
 ## Build and upload
 
@@ -37,7 +38,8 @@ There are no unit tests (`test/` only has the PlatformIO template README).
 
 ## Firmware architecture
 
-- `include/config.h` — the single place for pins **and all tuning values** (PWM, minimum PWM, motor inversion, sensor thresholds, PID gains, speeds, timeouts) and the `HARDWARE_TEST` / `SERIAL_DEBUG` flags. Change things here, not in the `.cpp` files. - **Pins** follow the electrical schematic: QTR LED1..8 = GPIO 18, 17, 16, 15, 7, 6, 5, 4; DRV8833 IN1–IN4 = 41, 40, 39, 38; nSLEEP = 42; nFAULT = 1; START = 45; Fault/Busy LEDs = 46/8.
+- `include/config.h` — pins, hardware flags (`HARDWARE_TEST`, `BLUETOOTH`, `SLOW_DECAY`, `INVERT_*`, PWM frequency, sensor thresholds) and the **default** tuning values (speeds, PID gains, `MIN_PWM`, calibration/search/timeout values). Change pins and flags here, not in the `.cpp` files.
+- **Pins** follow the electrical schematic: QTR LED1..8 = GPIO 18, 17, 16, 15, 7, 6, 5, 4; DRV8833 IN1–IN4 = 41, 40, 39, 38; nSLEEP = 42; nFAULT = 1; START = 45; Fault/Busy LEDs = 46/8.
   - GPIO45 and GPIO46 are strapping pins with internal pull-downs at reset. GPIO45 sets VDD_SPI: low means 3.3 V flash. The START button and the LED-plus-resistor to GND can only pull these pins low, so they're safe. Never add an external pull-up to them.
   - GPIO15–18 are on ADC2, so don't enable Wi-Fi without moving those sensors to ADC1.
   - GPIO33–37 are taken by the octal PSRAM (N16R8).
@@ -48,6 +50,10 @@ There are no unit tests (`test/` only has the PlatformIO template README).
 - `StateMachine` — drive mode (`HARDWARE_TEST=false`): IDLE → (START) CALIBRATE if not yet calibrated, otherwise RUN. During calibration the robot turns back and forth over the line for `CAL_MS`. START in RUN returns to IDLE. A DRV8833 fault leads to FAULT (Fault LED on, START resets). The control loop runs every `LOOP_MS`, with `dt` measured in `micros()`.
 - `HardwareTest` — the old test sequence (`HARDWARE_TEST=true`): motor A forward/back, B forward/back, then both, with 2 s per step and 500 ms pauses. A second press aborts.
 - `Button` — debounced START button (active LOW, `INPUT_PULLUP`). `wasPressed()` returns true once per press. Holding the button at boot doesn't count as a press.
-- `main.cpp` — sets up the LEDs, runs `HardwareTest` or `StateMachine`, and prints sensor values plus position every 250 ms. It prints only in IDLE or test mode, so the control loop isn't slowed.
+- `Settings` — the runtime tuning values (`settings.kp`, `baseSpeed`, `minPwm`, …). They're initialised from the `config.h` defaults, loaded from NVS (`Preferences`, namespace `linefollower`) at boot, and saved with the `save` command. `MotorDriver`, `LineFollower` and `StateMachine` read `settings`, not the `Config::` defaults, so new tunables belong in both `Settings` and the `params[]` table in `Commands.cpp`. If you change the struct layout, bump `VERSION` in `Settings.cpp`.
+- `BleUart` — Bluetooth LE serial link using the Nordic UART Service, advertised as `Config::BLE_NAME`. The ESP32-S3 has **no classic Bluetooth**, so `BluetoothSerial` can't be used. Received characters pass from the BLE task to `loop()` through a FreeRTOS queue. Output is sent as 20-byte notifications, at most one every 5 ms.
+- `Commands` — text commands, the same over BLE and USB serial: `help`, `show`, `set <name> <value>`, `save`, `defaults`, `start`, `stop`, `calibrate`, `sensors`, `debug on|off`. Start/stop/calibrate come back as an `Action`, which `main.cpp` passes to `StateMachine::command()` (or toggles `HardwareTest`).
+- `Log` (`Out`) — a `Print` that writes to both `Serial0` and BLE. Use `Out.print/println/printf` for user-facing messages.
+- `main.cpp` — sets up the LEDs, loads the settings, starts BLE, runs `HardwareTest` or `StateMachine`, and handles commands. When `settings.debug` is on it prints the START/nFAULT state, the sensor values and the position every 250 ms, but only in IDLE or test mode, so the control loop isn't slowed.
 
-Serial output uses `Serial0` (UART0) throughout. This board builds with `ARDUINO_USB_CDC_ON_BOOT=0`, where the core only defines `Serial`, so `config.h` aliases `Serial0` to `Serial`. `platformio.ini` pins `espressif32 @ ^6.13.0` (Arduino core 2.0.x). Core 3.x changes the `analogWrite`/`ledc` API that `MotorDriver` uses.
+Serial output goes through `Out`, which wraps `Serial0` (UART0). This board builds with `ARDUINO_USB_CDC_ON_BOOT=0`, where the core only defines `Serial`, so `config.h` aliases `Serial0` to `Serial`. `platformio.ini` pins `espressif32 @ ^6.13.0` (Arduino core 2.0.x). Core 3.x changes the `analogWrite`/`ledc` API that `MotorDriver` uses.

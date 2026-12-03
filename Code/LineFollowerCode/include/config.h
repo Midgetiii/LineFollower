@@ -48,8 +48,18 @@ constexpr unsigned long LOOP_MS=5;   // regelperiode
 constexpr int SEARCH_SPEED=120;      // draaisnelheid bij het zoeken naar de lijn
 constexpr unsigned long LOST_TIMEOUT_MS=500;
 
+// LET OP: snelheden, PID, MIN_PWM, kalibratie- en zoekinstellingen hierboven zijn STANDAARDWAARDEN.
+// Ze zijn live aan te passen via Bluetooth/serieel ('set kp 18') en met 'save' in flash te bewaren;
+// bewaarde waarden gaan voor. 'defaults' + 'save' zet ze terug op deze waarden.
+
+// --- Bluetooth (BLE, Nordic UART Service) ---
+constexpr bool BLUETOOTH=true;
+constexpr const char* BLE_NAME="LineFollower";
+// Opgelet: GPIO15-18 (sensoren) zitten op ADC2. Gedragen de sensorwaarden zich vreemd met Bluetooth aan,
+// zet dan BLUETOOTH=false om te testen.
+
 // --- Debug / test ---
-constexpr bool SERIAL_DEBUG=true;    // sensorwaarden printen (niet tijdens het rijden)
+constexpr bool SERIAL_DEBUG=true;    // standaard: sensorwaarden printen (niet tijdens het rijden); 'debug on|off'
 constexpr int TEST_SPEED=150;
 constexpr bool HARDWARE_TEST=true;   // false = rijmodus
 }

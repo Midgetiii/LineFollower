@@ -1,15 +1,16 @@
 #include <Arduino.h>
 #include "config.h"
+#include "Log.h"
 #include "HardwareTest.h"
 
 void HardwareTest::applyStep(){
     const int s=Config::TEST_SPEED;
     switch(step){
-        case 0:Serial0.println("Motor A (links) vooruit");motors.drive(s,0);break;
-        case 2:Serial0.println("Motor A (links) achteruit");motors.drive(-s,0);break;
-        case 4:Serial0.println("Motor B (rechts) vooruit");motors.drive(0,s);break;
-        case 6:Serial0.println("Motor B (rechts) achteruit");motors.drive(0,-s);break;
-        case 8:Serial0.println("Beide motoren vooruit");motors.drive(s,s);break;
+        case 0:Out.println("Motor A (links) vooruit");motors.drive(s,0);break;
+        case 2:Out.println("Motor A (links) achteruit");motors.drive(-s,0);break;
+        case 4:Out.println("Motor B (rechts) vooruit");motors.drive(0,s);break;
+        case 6:Out.println("Motor B (rechts) achteruit");motors.drive(0,-s);break;
+        case 8:Out.println("Beide motoren vooruit");motors.drive(s,s);break;
         default:motors.stop();break;
     }
 }
@@ -18,7 +19,7 @@ void HardwareTest::finish(const char* msg){
     motors.enable(false);
     digitalWrite(Config::LED_BUSY,LOW);
     step=-1;
-    Serial0.println(msg);
+    Out.println(msg);
 }
 
 void HardwareTest::update(bool pressed){

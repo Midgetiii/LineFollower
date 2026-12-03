@@ -1,4 +1,5 @@
 #include "SensorArray.h"
+#include "Log.h"
 
 void SensorArray::begin(){
     analogReadResolution(12);
@@ -48,8 +49,8 @@ bool SensorArray::position(float& result) const {
 }
 
 void SensorArray::print() const {
-    for(int i=0;i<Config::SENSOR_COUNT;i++) Serial0.printf("S%d:%d\t",i+1,values[i]);
+    for(int i=0;i<Config::SENSOR_COUNT;i++) Out.printf("S%d:%d\t",i+1,values[i]);
     float p;
-    if(position(p)) Serial0.printf("pos:%.2f",p); else Serial0.print("pos:--");
-    Serial0.println(isCalibrated()?"":"\t(niet gekalibreerd)");
+    if(position(p)) Out.printf("pos:%.2f",p); else Out.print("pos:--");
+    Out.println(isCalibrated()?"":"\t(niet gekalibreerd)");
 }
